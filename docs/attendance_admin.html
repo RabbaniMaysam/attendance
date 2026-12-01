@@ -88,6 +88,9 @@
     button.danger.solid { background: var(--warn); color: #fff; }
     .qrveil { background: #fff; flex-direction: column; cursor: pointer; text-align: center; }
     .qrveil h1 { font-size: 34px; margin: 0 0 12px; }
+    .qrveil .qr { margin: 0 auto; }
+    .qrmsg { font-size: 56px; font-weight: 700; margin: 30px 0 10px; }
+    .qrcount { font-size: 150px; font-weight: 700; margin: 0; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .qr { width: min(70vh, 90vw); height: min(70vh, 90vw); }
     .qr svg { width: 100%; height: 100%; display: block; }
     .qrurl { font-size: 26px; margin: 14px 0 4px; word-break: break-all; }
@@ -535,7 +538,12 @@
     window.open(location.pathname + '?qr=' + encodeURIComponent(cur), '_blank');
   }
 
-  /** The QR tab's page: the QR code of the student link, the session code, and the live status (attendance and question). Drawn once; the status ticks. */
+  var QR_SOON_MIN = 20;  // the QR screen counts down to the opening this many minutes ahead
+  /**
+   * The QR tab's page. While attendance is open: the QR code of the student link, the session code, and the live
+   * status. Outside the window neither code is shown: a countdown in the QR_SOON_MIN minutes before the opening,
+   * otherwise "Attendance is closed." An open question shows the QR code without the session code. Drawn once; it ticks.
+   */
   function qrPage() {
     var app = document.getElementById('app');
     if (document.querySelector('.qrveil')) return;  // drawn; the ticks read D as the poll refreshes it
@@ -544,12 +552,42 @@
     if (!D) { app.appendChild(el('p', { class: 'muted', text: 'Loading...' })); return; }
     document.title = D.state.title + ': QR code';
     withQr(function () {
-      var status = el('p', { class: 'qrstatus' });
-      var tick = function () { if (D) status.textContent = statusText(); };
+      // The screen has four states. 'open': attendance is open (QR code, link, session code). 'question': attendance is
+      // closed but a question is open (QR code and link, no session code). 'soon': the next round opens within
+      // QR_SOON_MIN minutes (a countdown, no QR code). 'closed': anything else (a message, no QR code).
+      var body = el('div'), status = el('p', { class: 'qrstatus' }), count = null, state = '', asked = 0;
+      var untilOpen = function () { return D.next && D.next.opensAt ? Math.ceil((Date.parse(D.next.opensAt) - serverNow()) / 1000) : null; };
+      var reload = function () { if (Date.now() - asked > 2000) { asked = Date.now(); loadClass(true); } };
+      var tick = function () {
+        if (!D) return;
+        var secs = untilOpen();
+        var now = D.open && remaining() > 0 ? 'open'
+          : D.state.questions.some(isOpenQ) ? 'question'
+          : secs !== null && secs <= QR_SOON_MIN * 60 ? 'soon' : 'closed';
+        // The moment a round opens or closes, the class is fetched again rather than waiting for the 10-second refresh.
+        if ((D.open && remaining() === 0) || (!D.open && secs !== null && secs <= 0)) reload();
+        if (now !== state) {
+          state = now; body.innerHTML = ''; count = null;
+          if (now === 'open' || now === 'question') {
+            body.appendChild(qrPicture()); body.appendChild(el('p', { class: 'qrurl', text: studentLink() }));
+            if (now === 'open') body.appendChild(codeLine('qrcode'));
+          } else if (now === 'soon') {
+            count = el('p', { class: 'qrcount' });
+            body.appendChild(el('p', { class: 'qrmsg', text: 'Attendance is not open yet.' }));
+            body.appendChild(el('p', { class: 'qrurl', text: 'It opens in' })); body.appendChild(count);
+            body.appendChild(el('p', { class: 'qrurl', text: 'at ' + clock(D.next.open) }));
+          } else {
+            body.appendChild(el('p', { class: 'qrmsg', text: 'Attendance is closed.' }));
+            body.appendChild(el('p', { class: 'qrurl', text: D.next ? 'Next: ' + shortDate(D.next.date) + ', ' + clock(D.next.open) + ' to ' + clock(D.next.close) : 'No upcoming class is scheduled.' }));
+          }
+        }
+        if (count) count.textContent = mmss(Math.max(0, secs));
+        status.textContent = state === 'open' || state === 'question' ? statusText() : '';
+      };
       tick();
       setInterval(tick, 1000);
       document.body.appendChild(el('div', { class: 'veil qrveil', style: 'cursor:default' },
-        el('h1', { text: D.state.title }), qrPicture(), el('p', { class: 'qrurl', text: studentLink() }), codeLine('qrcode'), status,
+        el('h1', { text: D.state.title }), body, status,
         el('p', { class: 'muted', text: 'Press F11 for full screen. Close this tab to leave.' })));
     });
   }
@@ -632,7 +670,7 @@
   function qrTab(card) {
     card.appendChild(liveStatus('banner ' + (D.open ? 'ok' : 'note')));
     card.appendChild(el('div', { class: 'row', style: 'margin-top:12px' }, button('Open in a new tab', '', showQr),
-      el('span', { class: 'muted', text: 'Opens a tab with the QR code, the link, the session code, and the live status: drag it to the projector screen (F11 for full screen) and keep this tab on your monitor. Every tab opened this way shows the same QR code and session code; it works during attendance and questions alike.' + (D.state.code ? ' The session code changes every ' + codeSec() + ' seconds (the bar shows the time left; the interval is set on the Settings tab); students type the code on the screen, and may retry until attendance closes.' : '') })));
+      el('span', { class: 'muted', text: 'Opens a tab with the QR code, the link, the session code, and the live status: drag it to the projector screen (F11 for full screen) and keep this tab on your monitor. Every tab opened this way shows the same QR code and session code. That tab shows the codes only while attendance is open: in the ' + QR_SOON_MIN + ' minutes before the opening it counts down to it, and otherwise it says that attendance is closed (during an open question it shows the QR code without the session code).' + (D.state.code ? ' The session code changes every ' + codeSec() + ' seconds (the bar shows the time left; the interval is set on the Settings tab); students type the code on the screen, and may retry until attendance closes.' : '') })));
     var holder = el('div', { style: 'text-align:center; margin-top:8px' });
     card.appendChild(holder);
     withQr(function () {

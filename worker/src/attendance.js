@@ -160,7 +160,10 @@ export function windowAt(s, ms) {
   return { id: w.id, date: p.date, open: w.open, close: w.close, closesAt: new Date(ms + (toMin(w.close) - p.minutes) * 60000 - ms % 60000).toISOString() };
 }
 
-/** The next window that opens after ms, within 70 days, or null. */
+/**
+ * The next window that opens after ms, within 70 days, or null. A window later on the same New York date also
+ * has opensAt, the ISO instant it opens (for the countdown on the instructor's QR screen).
+ */
 export function nextWindow(s, ms) {
   const now = nyParts(ms);
   let last = '';
@@ -170,7 +173,11 @@ export function nextWindow(s, ms) {
     if (p.date === last) continue;
     last = p.date;
     const w = windowsOn(s, p.date, p.weekday).find(x => toMin(x.close) > toMin(x.open) && (p.date > now.date || toMin(x.open) > now.minutes));
-    if (w) return { date: p.date, open: w.open, close: w.close, daysAhead: k === 0 ? 0 : Math.round((k * 43200000) / 86400000) };
+    if (w) {
+      const out = { date: p.date, open: w.open, close: w.close, daysAhead: k === 0 ? 0 : Math.round((k * 43200000) / 86400000) };
+      if (p.date === now.date) out.opensAt = new Date(ms + (toMin(w.open) - now.minutes) * 60000 - ms % 60000).toISOString();
+      return out;
+    }
   }
   return null;
 }

@@ -42,6 +42,8 @@ let nx = att.nextWindow(s, edt('2026-10-06', '08:01'));
 ok(nx && nx.date === '2026-10-08' && nx.open === '07:50' && nx.daysAhead === 2, 'next window after Tuesday close is Thursday: ' + JSON.stringify(nx));
 nx = att.nextWindow(s, edt('2026-10-06', '07:00'));
 ok(nx && nx.date === '2026-10-06' && nx.daysAhead === 0, 'next window earlier the same day');
+ok(Date.parse(nx.opensAt) === edt('2026-10-06', '07:50') && Date.parse(att.nextWindow(s, edt('2026-10-06', '07:30') + 42000).opensAt) === edt('2026-10-06', '07:50')
+  && !('opensAt' in att.nextWindow(s, edt('2026-10-06', '08:01'))), 'opensAt: the opening instant of a window later the same day, absent for a later day');
 nx = att.nextWindow(s, edt('2026-10-08', '09:00'));
 ok(nx && nx.date === '2026-10-13', 'next window after Thursday is next Tuesday');
 

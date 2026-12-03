@@ -31,7 +31,8 @@ ok(att.windowAt(s, edt('2026-10-06', '07:49')) === null, 'closed one minute befo
 let w = att.windowAt(s, edt('2026-10-06', '07:50'));
 ok(w && w.date === '2026-10-06' && w.close === '08:01', 'open at 7:50 on a Tuesday');
 ok(att.windowAt(s, edt('2026-10-06', '08:00')) !== null, 'open at 8:00');
-ok(att.windowAt(s, edt('2026-10-06', '08:01')) === null, 'closed at 8:01');
+ok(att.windowAt(s, edt('2026-10-06', '08:01') + 59000) !== null, 'open through the closing minute (8:01:59)');
+ok(att.windowAt(s, edt('2026-10-06', '08:02')) === null, 'closed at 8:02');
 ok(att.windowAt(s, edt('2026-10-07', '07:55')) === null, 'closed on a Wednesday');
 ok(att.windowAt(s, edt('2026-10-08', '07:55')) !== null, 'open on a Thursday');
 ok(att.windowAt(s, est('2026-12-01', '07:55')) !== null, 'open on a Tuesday in December (EST)');
@@ -54,7 +55,7 @@ r = att.refreshIn(s, edt('2026-10-06', '07:49') + 40000);
 ok(r > 19000 && r < 21000, 'refresh at the open time when it is under 30 s away: ' + r);
 ok(att.refreshIn(s, edt('2026-10-06', '11:00')) === 30000, 'idle rate when the next window is days away');
 w = att.windowAt(s, edt('2026-10-06', '07:55') + 20000);
-ok(w.id === '2026-10-06 07:50' && w.closesAt === new Date(edt('2026-10-06', '08:01')).toISOString(), 'the open round has an id and the instant it closes');
+ok(w.id === '2026-10-06 07:50' && w.closesAt === new Date(edt('2026-10-06', '08:02')).toISOString(), 'the open round has an id and the instant it closes');
 
 // close now: the weekly round ends at this minute; it stays in the grid; "open now" starts a new round
 throws(() => att.ADMIN.closeNow(s, edt('2026-10-06', '07:40')), /not open/, 'close now refused while closed');
@@ -93,7 +94,7 @@ throws(() => att.ADMIN.saveSettings(s, { title: '', days: [2], open: '07:50', cl
 
 // extra window on a Wednesday, and "open now"
 att.ADMIN.addExtra(s, '2026-10-07', '13:00', '13:10');
-ok(att.windowAt(s, edt('2026-10-07', '13:05')) !== null && att.windowAt(s, edt('2026-10-07', '13:10')) === null, 'extra window opens and closes');
+ok(att.windowAt(s, edt('2026-10-07', '13:05')) !== null && att.windowAt(s, edt('2026-10-07', '13:10')) !== null && att.windowAt(s, edt('2026-10-07', '13:11')) === null, 'extra window opens and closes');
 att.ADMIN.removeExtra(s, '2026-10-07', '13:00');
 ok(att.windowAt(s, edt('2026-10-07', '13:05')) === null, 'extra window removed');
 att.ADMIN.openNow(s, 10, edt('2026-10-07', '14:03') + 5000);
@@ -306,7 +307,7 @@ att.ADMIN.extendNow(g, 10, during);
 ok(att.windowAt(g, during).close === '08:15' && g.extended['2026-09-15 07:50'] === '08:15', 'extended by 10 minutes');
 att.ADMIN.extendNow(g, 5, during);
 ok(att.windowAt(g, during).close === '08:20', 'extended again, from the extended close');
-ok(att.windowAt(g, edt('2026-09-15', '08:18')) !== null && att.windowAt(g, edt('2026-09-15', '08:20')) === null, 'open until the new close');
+ok(att.windowAt(g, edt('2026-09-15', '08:20')) !== null && att.windowAt(g, edt('2026-09-15', '08:21')) === null, 'open until the new close');
 ok(att.windowAt(g, edt('2026-09-22', '08:10')) === null, 'the next week\'s round is not extended');
 throws(() => att.ADMIN.extendNow(g, 5, edt('2026-09-15', '08:30')), /not open/, 'extend refused when closed');
 throws(() => att.ADMIN.extendNow(g, 0, during), /1 to 600/, 'zero minutes refused');

@@ -1072,7 +1072,7 @@
       el('dt', { text: 'Title' }), el('dd', {}, title),
       el('dt', { text: 'Class days' }), el('dd', {}, dayRow),
       el('dt', { text: 'Opens at' }), el('dd', {}, open, ' ', el('span', { class: 'muted', text: 'New York time' })),
-      el('dt', { text: 'Closes at' }), el('dd', {}, close),
+      el('dt', { text: 'Closes at (this minute included)' }), el('dd', {}, close),
       el('dt', { text: 'First class day' }), el('dd', {}, start, ' ', el('span', { class: 'muted', text: 'optional; the grid starts here' })),
       el('dt', { text: 'Last class day' }), el('dd', {}, end, ' ', el('span', { class: 'muted', text: 'optional; no windows after it' })),
       el('dt', { text: 'No class on' }), el('dd', {}, skip, el('div', { class: 'muted', text: 'One date per line, YYYY-MM-DD (holidays, cancelled classes). No window opens on these days and they are not sessions. A day that did have a window but should not count is excluded instead ("Exclude dates" on the Attendance tab, or the Reports tab).' })),

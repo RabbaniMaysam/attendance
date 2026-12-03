@@ -129,9 +129,11 @@ function questionView(q, answer, ms) {
 
 /**
  * The attendance windows (rounds) on one New York date, earliest first: {id, date, open, close, extra}.
- * An extended window ends at the recorded later minute. A window closed early keeps its id and date
- * but ends at the recorded minute (a zero-length window when closed in its opening minute: listed
- * for the grid, never open). A removed scheduled round has no window.
+ * The closing minute is included: a window of 07:45 to 08:02 is open through 08:02:59. end is the
+ * first minute of the day (as a number) at which the window is no longer open, close + 1 minute.
+ * An extended window closes at the recorded later minute. A window closed early keeps its id and date
+ * but ends at the start of the recorded minute, which is then its close (a zero-length window when
+ * closed in its opening minute: listed for the grid, never open). A removed scheduled round has no window.
  */
 export function windowsOn(s, date, weekday) {
   const out = s.extra.filter(x => x.date === date).map(x => ({ open: x.open, close: x.close, extra: true }));
@@ -145,8 +147,9 @@ export function windowsOn(s, date, weekday) {
     x.id = roundId(date, x.open); x.date = date;
     const late = (s.extended || {})[x.id];
     if (late && toMin(late) > toMin(x.close)) x.close = late;
+    x.end = toMin(x.close) + 1;
     const early = s.closed[x.id];
-    if (early && toMin(early) < toMin(x.close)) x.close = hhmm(Math.max(toMin(x.open), toMin(early)));
+    if (early && toMin(early) < x.end) { x.end = Math.max(toMin(x.open), toMin(early)); x.close = hhmm(x.end); }
   });
   return out.sort((a, b) => toMin(a.open) - toMin(b.open) || (a.extra ? 1 : -1));
 }
@@ -154,10 +157,10 @@ export function windowsOn(s, date, weekday) {
 /** The window open at ms (the latest-opened one when two overlap), or null. closesAt: the ISO instant it closes. */
 export function windowAt(s, ms) {
   const p = nyParts(ms);
-  const w = windowsOn(s, p.date, p.weekday).filter(x => p.minutes >= toMin(x.open) && p.minutes < toMin(x.close)).pop();
+  const w = windowsOn(s, p.date, p.weekday).filter(x => p.minutes >= toMin(x.open) && p.minutes < x.end).pop();
   if (!w) return null;
   // Time zone offsets are whole minutes, so the seconds within the UTC minute are the seconds within the New York minute.
-  return { id: w.id, date: p.date, open: w.open, close: w.close, closesAt: new Date(ms + (toMin(w.close) - p.minutes) * 60000 - ms % 60000).toISOString() };
+  return { id: w.id, date: p.date, open: w.open, close: w.close, closesAt: new Date(ms + (w.end - p.minutes) * 60000 - ms % 60000).toISOString() };
 }
 
 /**
@@ -172,7 +175,7 @@ export function nextWindow(s, ms) {
     const p = nyParts(ms + k * 43200000);
     if (p.date === last) continue;
     last = p.date;
-    const w = windowsOn(s, p.date, p.weekday).find(x => toMin(x.close) > toMin(x.open) && (p.date > now.date || toMin(x.open) > now.minutes));
+    const w = windowsOn(s, p.date, p.weekday).find(x => x.end > toMin(x.open) && (p.date > now.date || toMin(x.open) > now.minutes));
     if (w) {
       const out = { date: p.date, open: w.open, close: w.close, daysAhead: k === 0 ? 0 : Math.round((k * 43200000) / 86400000) };
       if (p.date === now.date) out.opensAt = new Date(ms + (toMin(w.open) - now.minutes) * 60000 - ms % 60000).toISOString();
